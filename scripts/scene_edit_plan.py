@@ -28,7 +28,32 @@ import monocarpic
 from raster import load, save
 
 KIND = 'scene_photographic_edit_plan'
-MODEL = {'agent_model': 'gpt-6-astra', 'reasoning_effort': 'high'}
+
+
+def session_model(env=None):
+    env = os.environ if env is None else env
+    return {'agent_model': env.get('CODEX_MODEL') or DEFAULT_MODEL['agent_model'],
+            'reasoning_effort': env.get('CODEX_REASONING_EFFORT') or DEFAULT_MODEL['reasoning_effort']}
+
+
+def model_label(model):
+    return f"{model['agent_model']} with {model['reasoning_effort']} reasoning"
+
+
+def planned_model(plan):
+    """The model pair a plan froze. A session started on a named model can only use a plan made for that model."""
+    model = plan.get('required_model')
+    require(isinstance(model, dict) and set(model) == {'agent_model', 'reasoning_effort'} and
+            all(isinstance(v, str) and v for v in model.values()), 'Scene edit model contract changed')
+    if os.environ.get('CODEX_MODEL'):
+        require(model == session_model(), f'Scene edit plan was made for {model_label(model)}; '
+                                          f'this session is {model_label(session_model())}')
+    return model
+
+# The image pass's model is whatever the session runs on: the pipeline starts Codex with CODEX_MODEL and
+# CODEX_REASONING_EFFORT (devbox-gpu config plantPipeline.imagePass), the plan freezes them as required_model, and
+# the attempt manifest and the review must then name the same pair. DEFAULT_MODEL applies outside the pipeline.
+DEFAULT_MODEL = {'agent_model': 'gpt-6.3-astra', 'reasoning_effort': 'high'}
 IMAGE_TOOLS = ('image_gen.imagegen', 'image_gen__imagegen')
 MAX_ATTEMPTS = 2
 PLAN_SCHEMA = 5
@@ -389,7 +414,7 @@ def prepare(review, records, out, **overrides):
     frozen = {k: v for k, v in job.items() if k != 'prompt_text'} | {'input': record(d / 'input.png'), 'prompt': record(d / 'prompt.txt')}
     plan = {'schema_version': PLAN_SCHEMA, 'kind': KIND,
             **{k: v for k, v in derived.items() if k not in ('job', 'baseline_result')},
-            'required_model': MODEL, 'image_tools': list(IMAGE_TOOLS), 'max_attempts': MAX_ATTEMPTS,
+            'required_model': session_model(), 'image_tools': list(IMAGE_TOOLS), 'max_attempts': MAX_ATTEMPTS,
             'region': record(out / 'region.png'), 'region_weight_preview': record(out / 'region-weight.png'), 'jobs': [frozen]}
     (out / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf-8')
     return plan
@@ -400,7 +425,8 @@ def validate(plan, base):
     require(plan.get('kind') == KIND, 'Frozen scene edit plan required')
     require(plan.get('schema_version') == PLAN_SCHEMA,
             'Only schema 5 full-view scene edit plans are supported; the tiled schemas 1-4 were removed')
-    require(plan.get('required_model') == MODEL and plan.get('max_attempts') == MAX_ATTEMPTS, 'Scene edit model contract changed')
+    planned_model(plan)
+    require(plan.get('max_attempts') == MAX_ATTEMPTS, 'Scene edit model contract changed')
     derived, region = derive(checked(plan['review'], base), checked(plan['records'], base), plan['params'])
     for key in ('review', 'records', 'composite', 'cleaned_photo', 'camera_id', 'handoff', 'dimensions', 'params'):
         require(derived[key] == plan[key], 'Scene edit plan differs from its evidence: ' + key)
