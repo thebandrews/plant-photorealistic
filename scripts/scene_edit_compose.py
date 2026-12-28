@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw
 
 from handoff import checked, read, record, require
 from raster import load, save, scaled_like
-from scene_edit_plan import (IMAGE_TOOLS, JOB_ID, MAX_ATTEMPTS, MODEL, region_weight, resized, sheet_font, to8,
+from scene_edit_plan import (IMAGE_TOOLS, JOB_ID, MAX_ATTEMPTS, model_label, planned_model, region_weight, resized, sheet_font, to8,
                              validate)
 
 OPERATION = 'scene_edit_full_view_v1'
@@ -76,8 +76,9 @@ def normalize(manifest_path):
 
 def check_attempts(plan, attempts, base):
     """Model, attempt count, exact prompts, the input and reference bindings, the returned aspect and the selection."""
-    require(attempts.get('agent_model') == MODEL['agent_model'] and attempts.get('reasoning_effort') == MODEL['reasoning_effort'],
-            'Scene edits must come from gpt-6-astra with high reasoning')
+    model = planned_model(plan)
+    require(attempts.get('agent_model') == model['agent_model'] and attempts.get('reasoning_effort') == model['reasoning_effort'],
+            f'Scene edits must come from {model_label(model)}, the model this plan was made for')
     require(attempts.get('image_tool') in IMAGE_TOOLS, 'Scene edits must use the built-in image tool')
     require([j['id'] for j in attempts['jobs']] == [JOB_ID], f'Record the one planned full-view job ({JOB_ID})')
     job = plan['jobs'][0]; row = attempts['jobs'][0]; tries = row['attempts']
@@ -236,10 +237,11 @@ def check_review(data, base):
     plan, row, baseline = verify(proof, sp.parent)
     require(checked(plan['review'], sp.parent) == brp, 'Scene edit plan was made from a different previous composite')
     require(checked(data['candidate'], base) == checked(proof['candidate'], sp.parent), 'Scene edit review candidate differs from its proof')
-    model = data.get('model', {})
-    require(model.get('agent_model') == proof['attempts']['agent_model'] == MODEL['agent_model'] and
-            model.get('reasoning_effort') == proof['attempts']['reasoning_effort'] == MODEL['reasoning_effort'] and
-            model.get('image_tool') == proof['attempts']['image_tool'], 'Record the gpt-6-astra/high model and image tool used')
+    model = data.get('model', {}); planned = planned_model(plan)
+    require(model.get('agent_model') == proof['attempts']['agent_model'] == planned['agent_model'] and
+            model.get('reasoning_effort') == proof['attempts']['reasoning_effort'] == planned['reasoning_effort'] and
+            model.get('image_tool') == proof['attempts']['image_tool'],
+            f'Record the model ({model_label(planned)}) and image tool used')
     vision = data.get('scene_review', {})
     require(vision.get('reviewer') == 'vision-capable-agent' and vision.get('source_and_final_loaded') is True and
             vision.get('native_size_crops_loaded') is True and vision.get('observations'),

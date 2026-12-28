@@ -21,7 +21,7 @@ python scripts/photo_finish.py preview FINISH_PLAN.json --cleanup-raw CLEANUP_RA
 # Generate a bounded ground-transition edit of that preview, then:
 python scripts/photo_finish.py compose FINISH_PLAN.json --cleanup-raw CLEANUP_RAW.png --transition-raw TRANSITION_RAW.png --out FINAL_DIR
 python scripts/appearance_guard.py FINAL_REVIEW.json
-# Default scene photographic edit (gpt-6-astra, high reasoning, built-in image tool); see references/scene-edit.md
+# Default scene photographic edit (the session's model, gpt-6.3-astra with high reasoning in the pipeline; built-in image tool); see references/scene-edit.md
 # RECORDS.json carries reference_photos (identified real photos, kept next to it, model input only) per species
 python scripts/scene_edit_plan.py plan --finish-review FINAL_REVIEW.json --records WORK/RECORDS.json --out SCENE_DIR
 # Edit SCENE_DIR/jobs/full/input.png (the whole composite) with its prompt.txt and references.jpg in one pass, then:

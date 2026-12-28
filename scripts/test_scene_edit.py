@@ -35,7 +35,7 @@ RECORDS = {'species': {
     'Synthetic tiny cultivar': {'common_name': 'tiny daisy', 'description': 'low mound of small leaves',
                                 'flowers': 'many small white daisies with yellow centres'}}}
 ALL_PASS = dict.fromkeys(REAL_FAILURE_CHECKS, 'pass')
-MODEL = {'agent_model': 'gpt-6-astra', 'reasoning_effort': 'high', 'image_tool': 'image_gen.imagegen'}
+MODEL = {'agent_model': 'gpt-6.3-astra', 'reasoning_effort': 'high', 'image_tool': 'image_gen.imagegen'}
 
 
 def write_reference_photos(base):
@@ -406,7 +406,7 @@ class SceneEditCompose(PlanFixture):
         result = check(self.review, self.p)
         self.assertEqual(result['status'], 'accepted'); self.assertEqual(result['method'], 'scene_photographic_edit')
         self.assertEqual(result['delivered'], 'scene_edit_composite'); self.assertTrue(result['photo_background_composited'])
-        self.assertEqual(result['model']['agent_model'], 'gpt-6-astra'); self.assertEqual(result['attempts'], 1)
+        self.assertEqual(result['model']['agent_model'], 'gpt-6.3-astra'); self.assertEqual(result['attempts'], 1)
         self.assertEqual(result['check_set'], CHECK_SET); self.assertEqual(result['defect_count'], 0)
         self.assertEqual(result['real_failure_observations'], dict(ALL_PASS))
         self.assertEqual(result['output']['upscale'], 1.3333); self.assertEqual(result['compare'], self.proof['compare'])
@@ -453,12 +453,32 @@ class SceneEditCompose(PlanFixture):
         review = copy.deepcopy(self.review); review['candidate'] = self.fin.review['candidate']
         with self.assertRaisesRegex(ValueError, 'candidate differs'): check(review, self.p)
 
+    def test_model_comes_from_the_session(self):
+        """The pipeline sets CODEX_MODEL / CODEX_REASONING_EFFORT; the plan freezes them and everything after follows it."""
+        from unittest import mock
+        import scene_edit_plan as sep
+        self.assertEqual(sep.session_model({}), {'agent_model': 'gpt-6.3-astra', 'reasoning_effort': 'high'})
+        env = {'CODEX_MODEL': 'gpt-7-next', 'CODEX_REASONING_EFFORT': 'xhigh'}
+        self.assertEqual(sep.session_model(env), {'agent_model': 'gpt-7-next', 'reasoning_effort': 'xhigh'})
+        plan = copy.deepcopy(self.plan); plan['required_model'] = sep.session_model(env)
+        self.assertEqual(sep.planned_model(plan)['agent_model'], 'gpt-7-next')
+        with mock.patch.dict(os.environ, env):
+            self.assertEqual(sep.planned_model(plan)['agent_model'], 'gpt-7-next')
+            made = prepare(self.p / 'finish-review.json', self.p / 'records.json', self.p / 'scene-env', **PARAMS)
+            self.assertEqual(made['required_model'], {'agent_model': 'gpt-7-next', 'reasoning_effort': 'xhigh'})
+            with self.assertRaisesRegex(ValueError, 'Scene edits must come from gpt-7-next with xhigh reasoning'):
+                compose(self.p / 'scene-env/plan.json', self.raw / 'attempts.json', self.p / 'env-out')
+            with self.assertRaisesRegex(ValueError, 'made for gpt-6.3-astra with high reasoning; this session is gpt-7-next'):
+                sep.planned_model(self.plan)
+        for bad in (None, {}, {'agent_model': 'x'}, {'agent_model': '', 'reasoning_effort': 'high'}):
+            with self.assertRaisesRegex(ValueError, 'model contract'): sep.planned_model({'required_model': bad})
+
     def test_model_and_tool_are_required(self):
         for field, value in [('agent_model', 'gpt-5'), ('reasoning_effort', 'medium'), ('image_tool', 'api')]:
             manifest = copy.deepcopy(self.manifest); manifest[field] = value
-            with self.assertRaisesRegex(ValueError, 'gpt-6-astra|built-in image tool'): self.compose_with(manifest, f'bad-{field}')
+            with self.assertRaisesRegex(ValueError, 'gpt-6.3-astra with high reasoning|built-in image tool'): self.compose_with(manifest, f'bad-{field}')
         bad = copy.deepcopy(self.review); bad['model']['reasoning_effort'] = 'low'
-        with self.assertRaisesRegex(ValueError, 'gpt-6-astra/high'): check(bad, self.p)
+        with self.assertRaisesRegex(ValueError, 'gpt-6.3-astra with high reasoning'): check(bad, self.p)
 
     def test_attempt_rules(self):
         planned = text_of(self.job['prompt']['path'])

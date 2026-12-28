@@ -8,7 +8,7 @@ History: tiled routes (lab P1-P4, plan schemas 1-4) were removed. Independent ti
 
 ## Requirements
 
-- The Codex session runs on **gpt-6-astra with high reasoning** (the pipeline launches it that way). Use the built-in image tool (`image_gen.imagegen`, through the imagegen skill; ChatGPT sign-in, no API key). Record both in the attempt manifest and the review; the guard rejects any other model or effort.
+- The Codex session runs on the model the pipeline launches it with: **gpt-6.3-astra with high reasoning** today, set in the pipeline's config (`plantPipeline.imagePass`) and passed as `CODEX_MODEL` and `CODEX_REASONING_EFFORT`. `scene_edit_plan.py` freezes that pair in the plan as `required_model`. Use the built-in image tool (`image_gen.imagegen`, through the imagegen skill; ChatGPT sign-in, no API key). Record both in the attempt manifest and the review; the guard rejects any model or effort other than the plan's `required_model`.
 - Input: a view whose schema 4 `photo_finish` review passes `appearance_guard.py` (`accepted` or `completed_with_limitations`). Its composite stays immutable, and so does the original photo.
 - Pixels outside the landscape edit region stay exactly the cleaned original photo (house, sky, street, neighbourhood). The helper asserts it.
 - Never paste generated pixels into plant outlines. The whole region takes the one edit through a feathered weight.
@@ -93,7 +93,7 @@ The prompt holds what keeps the design: one pass over the entire view; same came
 Record everything in `ATTEMPTS.json`, with paths relative to it:
 
 ```json
-{"agent_model": "gpt-6-astra", "reasoning_effort": "high", "image_tool": "image_gen.imagegen",
+{"agent_model": "gpt-6.3-astra", "reasoning_effort": "high", "image_tool": "image_gen.imagegen",
  "jobs": {"full": {"attempts": [
      {"raw": "full-1.png", "prompt": "full-prompt-1.txt", "reference": "../scene/jobs/full/references.jpg",
       "input": "../scene/jobs/full/input.png", "inspection": "agave in the left foreground turned into prickly-pear pads"},
@@ -123,7 +123,7 @@ Show people full-view side-by-sides only, never crops of parts of the view.
  "baseline_review": {"path": "FINAL_REVIEW.json", "sha256": "..."},
  "candidate": {"path": "OUT/candidate.png", "sha256": "..."},
  "scene_edit_proof": {"path": "OUT/scene-edit-proof.json", "sha256": "..."},
- "model": {"agent_model": "gpt-6-astra", "reasoning_effort": "high", "image_tool": "image_gen.imagegen"},
+ "model": {"agent_model": "gpt-6.3-astra", "reasoning_effort": "high", "image_tool": "image_gen.imagegen"},
  "scene_review": {"reviewer": "vision-capable-agent", "source_and_final_loaded": true, "native_size_crops_loaded": true,
    "observations": "...", "paired_evidence": [{...}], "check_set": "real_failures_observed_v1",
    "attempts": 2, "selected_attempt": 2,
